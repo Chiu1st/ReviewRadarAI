@@ -1,0 +1,14 @@
+video_prod/
+output/
+__pycache__/
+*.pyc
+*.mp4
+*.wav
+*.mp3
+*.jpg
+*.png
+parsed_reviews.json
+analysis_result.json
+*.html
+!templates/radar_template.html
+*.csv

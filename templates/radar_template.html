@@ -1,0 +1,945 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>ReviewRadarAI · 商品评论 3D 气泡碰撞雷达</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; min-height: 100%;
+    font-family: "Microsoft YaHei", "PingFang SC", "Segoe UI", system-ui, sans-serif;
+    background: radial-gradient(circle at 18% 12%, #2a1230 0%, transparent 42%),
+                radial-gradient(circle at 86% 80%, #092c2e 0%, transparent 46%),
+                linear-gradient(160deg, #060b18 0%, #0c1428 52%, #07101f 100%);
+    color: #f8fafc;
+    -webkit-font-smoothing: antialiased;
+  }
+  body.video-mode {
+    width: 1080px; height: 1920px; overflow: hidden;
+    position: relative;
+  }
+
+  /* Video-only top viral hook banner */
+  #video-hook {
+    display: none;
+    position: absolute; left: 44px; right: 44px; top: 138px;
+    background: linear-gradient(135deg, rgba(15, 23, 42, 0.94), rgba(30, 27, 75, 0.92));
+    border: 2px solid rgba(129, 140, 248, 0.42);
+    border-radius: 26px;
+    padding: 20px 26px;
+    text-align: center;
+    box-shadow: 0 22px 54px rgba(0, 0, 0, 0.55), 0 0 40px rgba(244, 63, 94, 0.16);
+    z-index: 20;
+  }
+  body.video-mode #video-hook { display: block; }
+  .vh-l1, .vh-l2 {
+    font-size: 46px; font-weight: 900; color: #ffffff; letter-spacing: 0.03em; line-height: 1.25;
+  }
+  .vh-gold { color: #fde047; }
+  .vh-red { color: #fb7185; }
+  .vh-green { color: #34d399; }
+
+  /* Main Container */
+  #app-wrap { max-width: 1080px; margin: 22px auto; padding: 0 18px; }
+  body.video-mode #app-wrap {
+    position: absolute; left: 28px; right: 28px; top: 318px; bottom: 326px;
+    max-width: none; margin: 0; padding: 0;
+  }
+  #app-card {
+    background: rgba(11, 18, 34, 0.92);
+    border: 1.5px solid rgba(99, 102, 241, 0.34);
+    border-radius: 28px;
+    box-shadow: 0 30px 80px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    overflow: hidden;
+    display: flex; flex-direction: column;
+    height: 100%;
+    position: relative;
+  }
+
+  /* Header */
+  .app-hdr {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 16px 24px;
+    background: linear-gradient(90deg, rgba(15, 23, 42, 0.98), rgba(30, 27, 75, 0.72));
+    border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+    flex-shrink: 0;
+  }
+  .hdr-left { display: flex; align-items: center; gap: 14px; }
+  .brand-dot {
+    width: 44px; height: 44px; border-radius: 13px;
+    background: linear-gradient(135deg, #f43f5e, #6366f1, #10b981);
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 8px 22px rgba(244, 63, 94, 0.36);
+    flex-shrink: 0;
+  }
+  .hdr-title { font-size: 23px; font-weight: 900; color: #f8fafc; display: flex; align-items: center; gap: 10px; }
+  .hdr-badge {
+    font-size: 13px; font-weight: 700; padding: 3px 10px; border-radius: 999px;
+    background: rgba(99, 102, 241, 0.22); color: #c7d2fe; border: 1px solid rgba(129, 140, 248, 0.45);
+  }
+  .hdr-badge.demo { background: rgba(245, 158, 11, 0.22); color: #fde68a; border-color: rgba(251, 191, 36, 0.45); }
+  .hdr-sub { font-size: 14px; color: #94a3b8; margin-top: 2px; font-weight: 500; }
+  .hdr-controls { display: flex; align-items: center; gap: 8px; }
+  .ctrl-btn {
+    border: 1px solid rgba(148, 163, 184, 0.3); background: rgba(30, 41, 59, 0.85); color: #e2e8f0;
+    padding: 7px 14px; border-radius: 10px; font-size: 14px; font-weight: 700; cursor: pointer;
+  }
+  .ctrl-btn.active {
+    background: linear-gradient(135deg, #e11d48, #6366f1); color: #fff; border-color: transparent;
+    box-shadow: 0 6px 16px rgba(225, 29, 72, 0.35);
+  }
+  .ctrl-btn.primary { background: linear-gradient(135deg, #059669, #10b981); color: #fff; border: none; }
+
+  /* Radar Physics Canvas */
+  #radar-stage {
+    position: relative; width: 100%; height: 616px; flex-shrink: 0;
+    background: radial-gradient(ellipse at 32% 50%, rgba(244, 63, 94, 0.14) 0%, transparent 50%),
+                radial-gradient(ellipse at 72% 50%, rgba(16, 185, 129, 0.14) 0%, transparent 50%),
+                linear-gradient(180deg, #091022 0%, #0d162c 100%);
+    overflow: hidden;
+  }
+  #radar-canvas { width: 100%; height: 100%; display: block; cursor: pointer; }
+  .zone-tag {
+    position: absolute; top: 14px; font-size: 14px; font-weight: 800;
+    padding: 5px 12px; border-radius: 999px; display: flex; align-items: center; gap: 7px;
+    pointer-events: none; letter-spacing: 0.02em;
+  }
+  .zone-tag.neg {
+    left: 20px; background: rgba(244, 63, 94, 0.16); color: #fda4af;
+    border: 1px solid rgba(251, 113, 133, 0.42);
+  }
+  .zone-tag.pos {
+    right: 20px; background: rgba(16, 185, 129, 0.16); color: #6ee7b7;
+    border: 1px solid rgba(52, 211, 153, 0.42);
+  }
+  .zone-dot { width: 9px; height: 9px; border-radius: 50%; }
+  .zone-tag.neg .zone-dot { background: #fb7185; box-shadow: 0 0 10px #f43f5e; }
+  .zone-tag.pos .zone-dot { background: #34d399; box-shadow: 0 0 10px #10b981; }
+
+  /* TOP 5 Pain Point Ranking & Rewrite Section */
+  .rank-section {
+    flex: 1; display: flex; flex-direction: column;
+    padding: 14px 22px 12px;
+    background: linear-gradient(180deg, rgba(15, 23, 42, 0.88) 0%, rgba(9, 14, 28, 0.96) 100%);
+    border-top: 1px solid rgba(99, 102, 241, 0.24);
+    overflow: hidden;
+  }
+  .rank-hdr {
+    display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px;
+  }
+  .rank-title {
+    font-size: 18px; font-weight: 800; color: #fda4af; display: flex; align-items: center; gap: 8px;
+  }
+  .rank-meta { font-size: 14px; font-weight: 700; color: #94a3b8; }
+  #rank-list { display: flex; flex-direction: column; gap: 8px; flex: 1; }
+  .rank-row {
+    display: flex; align-items: center; gap: 12px;
+    background: rgba(30, 41, 59, 0.62);
+    border: 1px solid rgba(148, 163, 184, 0.16);
+    border-radius: 13px; padding: 8px 14px;
+    cursor: pointer; position: relative; overflow: hidden;
+  }
+  .rank-row.top1 {
+    background: linear-gradient(90deg, rgba(244, 63, 94, 0.20), rgba(30, 41, 59, 0.72));
+    border-color: rgba(251, 113, 133, 0.48);
+  }
+  .rank-row.focused { border-color: #fde047; box-shadow: 0 0 0 2px rgba(253, 224, 71, 0.35); }
+  .rr-idx {
+    width: 34px; height: 34px; border-radius: 10px; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 15px; font-weight: 900; background: rgba(244, 63, 94, 0.22); color: #fda4af;
+  }
+  .rank-row.top1 .rr-idx { background: linear-gradient(135deg, #e11d48, #fb7185); color: #fff; }
+  .rr-main { width: 155px; flex-shrink: 0; }
+  .rr-name { font-size: 16px; font-weight: 800; color: #f8fafc; display: flex; align-items: center; gap: 6px; }
+  .rr-sev {
+    font-size: 11px; font-weight: 800; padding: 1px 6px; border-radius: 5px;
+    background: rgba(244, 63, 94, 0.25); color: #fecdd3;
+  }
+  .rr-bar-wrap { width: 100%; height: 6px; border-radius: 99px; background: rgba(15, 23, 42, 0.8); margin-top: 5px; overflow: hidden; }
+  .rr-bar { height: 100%; border-radius: 99px; background: linear-gradient(90deg, #f43f5e, #fb923c); }
+  .rr-cnt {
+    width: 82px; text-align: right; flex-shrink: 0;
+    font-size: 19px; font-weight: 900; color: #fb7185; font-variant-numeric: tabular-nums;
+  }
+  .rr-cnt small { display: block; font-size: 11px; color: #94a3b8; font-weight: 600; }
+  .rr-rw {
+    flex: 1; font-size: 13.5px; color: #cbd5e1; line-height: 1.35;
+    padding-left: 12px; border-left: 2px solid rgba(52, 211, 153, 0.45);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .rr-rw b { color: #34d399; font-weight: 800; }
+
+  #btn-export-big {
+    margin-top: 10px; width: 100%; height: 50px; border: none; border-radius: 14px;
+    background: linear-gradient(135deg, #059669, #10b981);
+    color: #ffffff; font-size: 18px; font-weight: 900; letter-spacing: 0.02em;
+    display: flex; align-items: center; justify-content: center; gap: 10px;
+    box-shadow: 0 8px 22px rgba(16, 185, 129, 0.34);
+    cursor: pointer; flex-shrink: 0;
+  }
+
+  /* Footer */
+  .app-ftr {
+    display: flex; align-items: center; justify-content: space-between; gap: 18px;
+    padding: 13px 24px; background: #070d1c;
+    border-top: 1px solid rgba(148, 163, 184, 0.16); flex-shrink: 0;
+  }
+  .stat-box {
+    display: flex; align-items: center; gap: 12px; padding: 7px 15px; border-radius: 13px; min-width: 210px;
+  }
+  .stat-box.neg { background: rgba(244, 63, 94, 0.14); border: 1px solid rgba(251, 113, 133, 0.34); }
+  .stat-box.pos { background: rgba(16, 185, 129, 0.14); border: 1px solid rgba(52, 211, 153, 0.34); justify-content: flex-end; }
+  .stat-lbl { font-size: 13px; color: #94a3b8; font-weight: 700; line-height: 1.2; }
+  .stat-num { font-size: 32px; font-weight: 900; font-variant-numeric: tabular-nums; line-height: 1; }
+  .stat-box.neg .stat-num { color: #fb7185; }
+  .stat-box.pos .stat-num { color: #34d399; }
+  .prog-center { flex: 1; display: flex; flex-direction: column; gap: 6px; }
+  .prog-top { display: flex; justify-content: space-between; font-size: 13.5px; font-weight: 700; color: #cbd5e1; }
+  .prog-track { width: 100%; height: 12px; border-radius: 99px; background: #1e293b; overflow: hidden; }
+  .prog-fill {
+    width: 0%; height: 100%; border-radius: 99px;
+    background: linear-gradient(90deg, #f43f5e, #6366f1, #10b981);
+    box-shadow: 0 0 12px rgba(99, 102, 241, 0.6);
+  }
+
+  /* Detail Modal */
+  #detail-modal {
+    position: absolute; inset: 0; z-index: 50;
+    background: rgba(2, 6, 23, 0.72);
+    backdrop-filter: blur(10px);
+    display: flex; align-items: center; justify-content: center;
+    opacity: 0; pointer-events: none;
+    transition: opacity 0.18s ease;
+  }
+  body.video-mode #detail-modal, body.video-mode .rank-row { transition: none !important; }
+  #detail-modal.open { opacity: 1; pointer-events: auto; }
+  .modal-box {
+    width: 860px; max-width: 92%;
+    background: linear-gradient(160deg, #0f172a 0%, #151e34 100%);
+    border-radius: 26px; padding: 28px 32px;
+    box-shadow: 0 32px 90px rgba(0, 0, 0, 0.72);
+    border: 2px solid rgba(251, 113, 133, 0.55);
+    color: #f8fafc;
+  }
+  .modal-box.pos { border-color: rgba(52, 211, 153, 0.55); }
+  .m-hdr { display: flex; align-items: center; justify-content: space-between; padding-bottom: 16px; border-bottom: 1px solid rgba(148, 163, 184, 0.2); }
+  .m-title { font-size: 32px; font-weight: 900; display: flex; align-items: center; gap: 12px; }
+  .m-tag {
+    font-size: 14px; font-weight: 800; padding: 4px 12px; border-radius: 999px;
+    background: rgba(244, 63, 94, 0.25); color: #fecdd3; border: 1px solid rgba(251, 113, 133, 0.5);
+  }
+  .modal-box.pos .m-tag { background: rgba(16, 185, 129, 0.25); color: #a7f3d0; border-color: rgba(52, 211, 153, 0.5); }
+  .m-sub { font-size: 15.5px; color: #cbd5e1; margin-top: 8px; }
+  .m-cnt-box {
+    min-width: 108px; height: 92px; border-radius: 22px; padding: 0 16px;
+    background: linear-gradient(135deg, #e11d48, #fb7185);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    box-shadow: 0 12px 28px rgba(225, 29, 72, 0.42);
+  }
+  .modal-box.pos .m-cnt-box { background: linear-gradient(135deg, #059669, #10b981); box-shadow: 0 12px 28px rgba(16, 185, 129, 0.42); }
+  .m-cnt-box .big { font-size: 36px; font-weight: 900; line-height: 1; }
+  .m-cnt-box .sm { font-size: 13px; font-weight: 700; opacity: 0.92; margin-top: 5px; }
+  .m-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 18px; }
+  .m-card { background: rgba(30, 41, 59, 0.65); border: 1px solid rgba(148, 163, 184, 0.18); border-radius: 14px; padding: 14px 16px; }
+  .m-card h4 { font-size: 14px; font-weight: 800; color: #94a3b8; margin-bottom: 6px; }
+  .m-card p { font-size: 15.5px; color: #f1f5f9; line-height: 1.55; }
+  .m-quotes { margin-top: 16px; }
+  .m-quotes h4 { font-size: 15px; font-weight: 800; color: #fda4af; margin-bottom: 8px; }
+  .modal-box.pos .m-quotes h4 { color: #6ee7b7; }
+  .m-q-item {
+    background: rgba(15, 23, 42, 0.72); border-left: 3px solid #fb7185;
+    padding: 9px 14px; border-radius: 8px; font-size: 15px; color: #e2e8f0; margin-bottom: 7px; line-height: 1.45;
+  }
+  .modal-box.pos .m-q-item { border-left-color: #34d399; }
+  .m-rewrite {
+    margin-top: 16px; padding: 16px 18px; border-radius: 16px;
+    background: linear-gradient(135deg, rgba(16, 185, 129, 0.16), rgba(99, 102, 241, 0.16));
+    border: 1.5px solid rgba(52, 211, 153, 0.48);
+  }
+  .m-rewrite h4 { font-size: 15px; font-weight: 900; color: #34d399; margin-bottom: 10px; }
+  .rw-line { font-size: 15px; line-height: 1.55; margin-bottom: 6px; }
+  .rw-old { color: #94a3b8; text-decoration: line-through; }
+  .rw-new { color: #fde047; font-weight: 800; font-size: 16.5px; }
+
+  #sim-cursor {
+    position: absolute; left: 0; top: 0; width: 38px; height: 38px;
+    z-index: 90; pointer-events: none; display: none;
+    filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.6));
+  }
+</style>
+</head>
+<body>
+
+<div id="video-hook">
+  <div class="vh-l1">把 <span class="vh-gold">500 条商品差评</span> 丢给豆包</div>
+  <div class="vh-l2">3秒炸出 <span class="vh-red">5 大退货死穴</span> + 卖点</div>
+</div>
+
+<div id="app-wrap">
+  <div id="app-card">
+    <div class="app-hdr">
+      <div class="hdr-left">
+        <div class="brand-dot">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+            <circle cx="12" cy="12" r="9" stroke="#fff" stroke-width="2" opacity="0.9"/>
+            <circle cx="12" cy="12" r="4.5" stroke="#fff" stroke-width="1.8" opacity="0.8"/>
+            <line x1="12" y1="12" x2="18.5" y2="5.5" stroke="#fde047" stroke-width="2.4" stroke-linecap="round"/>
+            <circle cx="12" cy="12" r="1.8" fill="#fff"/>
+          </svg>
+        </div>
+        <div>
+          <div class="hdr-title">
+            ReviewRadarAI · 评论碰撞雷达
+            <span class="hdr-badge" id="badge-mode">豆包工作引擎</span>
+          </div>
+          <div class="hdr-sub" id="hdr-sub">商品：加载中…</div>
+        </div>
+      </div>
+      <div class="hdr-controls" id="hdr-controls">
+        <button class="ctrl-btn" id="btn-replay">重播碰撞</button>
+        <button class="ctrl-btn primary" id="btn-export">导出 Excel 表</button>
+      </div>
+    </div>
+
+    <div id="radar-stage">
+      <canvas id="radar-canvas"></canvas>
+      <div class="zone-tag neg"><span class="zone-dot"></span>差评痛点聚爆区</div>
+      <div class="zone-tag pos"><span class="zone-dot"></span>好评能量聚合区</div>
+    </div>
+
+    <div class="rank-section">
+      <div class="rank-hdr">
+        <div class="rank-title">高危退货死穴 TOP 5 · AI 自动卖点改写</div>
+        <div class="rank-meta" id="rank-meta">点击气泡或条目查看真实原声</div>
+      </div>
+      <div id="rank-list"></div>
+      <button id="btn-export-big">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+          <path d="M12 4v11m0 0l-4-4m4 4l4-4M5 19h14" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span id="export-txt">一键导出 Excel 复盘与卖点改写表</span>
+      </button>
+    </div>
+
+    <div class="app-ftr">
+      <div class="stat-box neg">
+        <div class="stat-lbl">差评痛点<br>高危拦截</div>
+        <div class="stat-num" id="num-neg">0</div>
+      </div>
+      <div class="prog-center">
+        <div class="prog-top">
+          <span id="prog-label">AI 语义雷达碰撞聚类中…</span>
+          <span id="prog-cnt">0 / 500</span>
+        </div>
+        <div class="prog-track"><div class="prog-fill" id="prog-fill"></div></div>
+      </div>
+      <div class="stat-box pos">
+        <div class="stat-num" id="num-pos">0</div>
+        <div class="stat-lbl">好评能量<br>核心卖点</div>
+      </div>
+    </div>
+
+    <div id="detail-modal">
+      <div class="modal-box" id="modal-box"></div>
+    </div>
+  </div>
+</div>
+
+<svg id="sim-cursor" viewBox="0 0 32 32">
+  <path d="M5 3 L5 26 L11.5 20.5 L16 29 L19.5 27.3 L15 18.8 L23.5 18.8 Z" fill="#ffffff" stroke="#0f172a" stroke-width="2.6" stroke-linejoin="round"/>
+</svg>
+
+<script>
+const RAW_DATA = __RADAR_DATA_JSON__;
+
+(() => {
+  const params = new URLSearchParams(window.location.search);
+  const VIDEO_MODE = params.get('video') === '1';
+  if (VIDEO_MODE) {
+    document.body.classList.add('video-mode');
+    document.getElementById('hdr-controls').innerHTML =
+      '<span class="ctrl-btn active" style="pointer-events:none;">500条 · 并发聚类</span>';
+  } else if (RAW_DATA.is_demo) {
+    const bm = document.getElementById('badge-mode');
+    bm.textContent = '示例数据预览';
+    bm.classList.add('demo');
+  }
+
+  const TOTAL = Number(RAW_DATA.total_reviews || 500);
+  const clusters = (RAW_DATA.clusters || []).map((c, idx) => ({ ...c, idx }));
+  const negClusters = clusters.filter(c => c.sentiment === 'neg').sort((a, b) => b.count - a.count);
+  const posClusters = clusters.filter(c => c.sentiment !== 'neg').sort((a, b) => b.count - a.count);
+
+  document.getElementById('hdr-sub').textContent =
+    `商品：${RAW_DATA.product_name || '目标商品'} ｜ ${RAW_DATA.source_label || '共 ' + TOTAL + ' 条评论'}`;
+
+  // Seeded RNG for 100% deterministic physics across parallel Chromium workers
+  let seed = 20261216;
+  function rand() {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  }
+  const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+  const easeOutCubic = u => 1 - Math.pow(1 - clamp(u, 0, 1), 3);
+
+  const canvas = document.getElementById('radar-canvas');
+  const ctx = canvas.getContext('2d');
+  const stage = document.getElementById('radar-stage');
+  let CW = VIDEO_MODE ? 1020 : Math.max(760, stage.clientWidth || 1020);
+  let CH = VIDEO_MODE ? 616 : (stage.clientHeight || 616);
+  canvas.width = CW;
+  canvas.height = CH;
+
+  // Target anchor positions for zero-overlap balanced visual layout
+  const negAnchors = [
+    [0.30, 0.50], [0.16, 0.28], [0.43, 0.29], [0.15, 0.72], [0.40, 0.76],
+  ];
+  const posAnchors = [
+    [0.73, 0.48], [0.86, 0.25], [0.64, 0.77], [0.87, 0.74],
+  ];
+
+  // Assign each cluster an anchor and target radius scaled by sqrt(count)
+  const nodes = clusters.map((c) => {
+    const isNeg = c.sentiment === 'neg';
+    const list = isNeg ? negClusters : posClusters;
+    const rank = list.findIndex(x => x.id === c.id);
+    const anc = isNeg ? negAnchors[rank % negAnchors.length] : posAnchors[rank % posAnchors.length];
+    const ax = anc[0] * CW;
+    const ay = anc[1] * CH;
+    const maxR = isNeg ? (54 + Math.sqrt(c.count) * 6.8) : (52 + Math.sqrt(c.count) * 6.5);
+    return {
+      c, isNeg, rank,
+      ax, ay,
+      x: ax + (rand() - 0.5) * 40,
+      y: ay + (rand() - 0.5) * 40,
+      vx: 0, vy: 0,
+      r: 18, maxR,
+      curCount: 0,
+      pulse: 0,
+    };
+  });
+
+  // Build deterministic timeline of 500 incoming review micro-particles over t=0..8.85s
+  const RUN_END = 9.05;
+  const microQuotesNeg = ['还没揽收', '盒子压瘪', '颜色偏暗', '回复太慢', '好多线头', '卡在中转', '袋子破了', '滤镜太重'];
+  const microQuotesPos = ['面料超软', '太划算了', '很显瘦！', '准备回购', '轻盈保暖', '版型绝了', '质感拉满'];
+  const particles = [];
+  clusters.forEach((c) => {
+    const n = Number(c.count || 1);
+    for (let k = 0; k < n; k++) {
+      const ang = rand() * Math.PI * 2;
+      const dist = Math.max(CW, CH) * (0.58 + rand() * 0.20);
+      const sx = CW * 0.5 + Math.cos(ang) * dist;
+      const sy = CH * 0.5 + Math.sin(ang) * dist;
+      const u = Math.pow(rand(), 0.86);
+      const tHit = 0.28 + u * 8.65;
+      const flyDur = 0.36 + rand() * 0.22;
+      particles.push({
+        cid: c.id,
+        isNeg: c.sentiment === 'neg',
+        sx, sy,
+        tStart: tHit - flyDur,
+        tHit,
+        flyDur,
+        showChip: k % 7 === 0,
+        chipTxt: c.sentiment === 'neg'
+          ? microQuotesNeg[(k + c.idx) % microQuotesNeg.length]
+          : microQuotesPos[(k + c.idx) % microQuotesPos.length],
+        size: 4.5 + rand() * 3.6,
+      });
+    }
+  });
+  particles.sort((a, b) => a.tHit - b.tHit);
+
+  // Pre-simulate physics at 60Hz for t = 0..10.5s (630 steps) so setVideoTime is instant & 100% deterministic
+  const SIM_FPS = 60;
+  const SIM_STEPS = 640;
+  const history = [];
+  const shocks = [];
+  let pCursor = 0;
+
+  for (let s = 0; s <= SIM_STEPS; s++) {
+    const t = s / SIM_FPS;
+    while (pCursor < particles.length && particles[pCursor].tHit <= t) {
+      const pt = particles[pCursor++];
+      const nd = nodes.find(x => x.c.id === pt.cid);
+      if (nd) {
+        nd.curCount++;
+        nd.pulse = Math.min(1.0, nd.pulse + 0.36);
+        const dx = nd.x - pt.sx;
+        const dy = nd.y - pt.sy;
+        const dl = Math.hypot(dx, dy) || 1;
+        nd.vx += (dx / dl) * 0.85;
+        nd.vy += (dy / dl) * 0.85;
+        if (nd.curCount % 4 === 1) {
+          shocks.push({ x: nd.x, y: nd.y, r0: nd.r, isNeg: nd.isNeg, t0: t });
+        }
+      }
+    }
+
+    // Update target radii + spring to anchors + gentle alive float
+    for (const nd of nodes) {
+      const frac = nd.curCount / Math.max(1, nd.c.count);
+      const targetR = nd.curCount === 0 ? 16 : (28 + (nd.maxR - 28) * Math.pow(frac, 0.56));
+      nd.r += (targetR - nd.r) * 0.22;
+      nd.pulse *= 0.84;
+
+      const fx = (nd.ax - nd.x + Math.sin(t * 1.4 + nd.c.idx * 1.7) * 5.5) * 0.055;
+      const fy = (nd.ay - nd.y + Math.cos(t * 1.2 + nd.c.idx * 2.1) * 4.5) * 0.055;
+      nd.vx = (nd.vx + fx) * 0.84;
+      nd.vy = (nd.vy + fy) * 0.84;
+      nd.x += nd.vx;
+      nd.y += nd.vy;
+    }
+
+    // Circle-circle elastic collision + separation
+    for (let i = 0; i < nodes.length; i++) {
+      for (let j = i + 1; j < nodes.length; j++) {
+        const a = nodes[i], b = nodes[j];
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const dist = Math.hypot(dx, dy) || 0.01;
+        const minD = a.r + b.r + 12;
+        if (dist < minD) {
+          const ov = (minD - dist) * 0.5;
+          const nx = dx / dist, ny = dy / dist;
+          a.x -= nx * ov; a.y -= ny * ov;
+          b.x += nx * ov; b.y += ny * ov;
+          a.vx -= nx * 0.35; a.vy -= ny * 0.35;
+          b.vx += nx * 0.35; b.vy += ny * 0.35;
+        }
+      }
+      // Keep inside radar bounds cleanly
+      const nd = nodes[i];
+      const pad = 16;
+      nd.x = clamp(nd.x, nd.r + pad, CW - nd.r - pad);
+      nd.y = clamp(nd.y, nd.r + 48, CH - nd.r - pad);
+    }
+
+    history.push(nodes.map(nd => ({
+      x: nd.x, y: nd.y, r: nd.r, cnt: nd.curCount, pulse: nd.pulse,
+    })));
+  }
+
+  // Build initial TOP 5 rows DOM
+  const rankListEl = document.getElementById('rank-list');
+  const top5 = negClusters.slice(0, 5);
+  rankListEl.innerHTML = top5.map((c, i) => `
+    <div class="rank-row ${i === 0 ? 'top1' : ''}" data-cid="${c.id}">
+      <div class="rr-idx">#${i + 1}</div>
+      <div class="rr-main">
+        <div class="rr-name">${c.label} <span class="rr-sev">${c.severity || '高危'}</span></div>
+        <div class="rr-bar-wrap"><div class="rr-bar" id="bar-${c.id}" style="width:0%"></div></div>
+      </div>
+      <div class="rr-cnt" id="cnt-${c.id}">0<small>0.0%</small></div>
+      <div class="rr-rw"><b>卖点改写：</b>${c.rewrite_after}</div>
+    </div>
+  `).join('');
+
+  const modalEl = document.getElementById('detail-modal');
+  const modalBox = document.getElementById('modal-box');
+  let openCid = null;
+  let lastSnap = history[0];
+
+  function openModal(cid) {
+    if (!cid) {
+      openCid = null;
+      modalEl.classList.remove('open');
+      return;
+    }
+    if (openCid === cid) return;
+    const c = clusters.find(x => x.id === cid);
+    if (!c) return;
+    openCid = cid;
+    const isPos = c.sentiment !== 'neg';
+    modalBox.className = 'modal-box' + (isPos ? ' pos' : '');
+    const pct = (c.count / Math.max(1, TOTAL) * 100).toFixed(1);
+    const qs = (c.quotes || []).slice(0, 3).map(q => `<div class="m-q-item">「${q}」</div>`).join('');
+    modalBox.innerHTML = `
+      <div class="m-hdr">
+        <div>
+          <div class="m-title">${c.label} <span class="m-tag">${isPos ? '核心好评卖点' : '退货死穴 · ' + (c.severity || '高危')}</span></div>
+          <div class="m-sub">${c.summary || ''}</div>
+        </div>
+        <div class="m-cnt-box">
+          <div class="big">${c.count}条</div>
+          <div class="sm">占比 ${pct}%</div>
+        </div>
+      </div>
+      <div class="m-grid">
+        <div class="m-card"><h4>AI 根因归因</h4><p>${c.root_cause || ''}</p></div>
+        <div class="m-card"><h4>可执行改进动作</h4><p>${c.action || ''}</p></div>
+      </div>
+      <div class="m-quotes">
+        <h4>${isPos ? '代表性好评原声' : '代表性差评原声（真实抽样）'}</h4>
+        ${qs}
+      </div>
+      <div class="m-rewrite">
+        <h4>详情页高转化卖点改写建议</h4>
+        <div class="rw-line rw-old">原话术：${c.rewrite_before || ''}</div>
+        <div class="rw-line rw-new">改写后：${c.rewrite_after || ''}</div>
+      </div>
+    `;
+    modalEl.classList.add('open');
+  }
+
+  function exportCsvNow() {
+    const rows = [['类型', '聚类标签', '提及条数', '占比', '优先级', '核心总结', '根因分析', '改进动作', '原话术', '高转化改写']];
+    clusters.forEach(c => {
+      rows.push([
+        c.sentiment === 'neg' ? '差评痛点' : '好评卖点',
+        c.label, c.count, (c.count / TOTAL * 100).toFixed(1) + '%',
+        c.severity || '', c.summary || '', c.root_cause || '', c.action || '',
+        c.rewrite_before || '', c.rewrite_after || '',
+      ]);
+    });
+    const csv = '\uFEFF' + rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = '差评复盘与卖点改写.csv';
+    a.click();
+  }
+
+  function roundRect(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  function drawGlassSphere(x, y, r, isNeg, pulse, label, cnt) {
+    const pr = r * (1 + pulse * 0.085);
+    // 1. Soft neon bloom halo
+    const bloom = ctx.createRadialGradient(x, y, pr * 0.35, x, y, pr * 1.48);
+    if (isNeg) {
+      bloom.addColorStop(0, `rgba(244, 63, 94, ${0.42 + pulse * 0.25})`);
+      bloom.addColorStop(0.6, 'rgba(225, 29, 72, 0.14)');
+      bloom.addColorStop(1, 'rgba(225, 29, 72, 0)');
+    } else {
+      bloom.addColorStop(0, `rgba(16, 185, 129, ${0.40 + pulse * 0.24})`);
+      bloom.addColorStop(0.6, 'rgba(5, 150, 105, 0.13)');
+      bloom.addColorStop(1, 'rgba(5, 150, 105, 0)');
+    }
+    ctx.fillStyle = bloom;
+    ctx.beginPath();
+    ctx.arc(x, y, pr * 1.48, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 2. 3D-lit translucent glass sphere body
+    const core = ctx.createRadialGradient(x - pr * 0.32, y - pr * 0.34, pr * 0.08, x, y, pr);
+    if (isNeg) {
+      core.addColorStop(0, '#fda4af');
+      core.addColorStop(0.32, '#f43f5e');
+      core.addColorStop(0.78, '#9f1239');
+      core.addColorStop(1, '#4c0519');
+    } else {
+      core.addColorStop(0, '#a7f3d0');
+      core.addColorStop(0.32, '#10b981');
+      core.addColorStop(0.78, '#065f46');
+      core.addColorStop(1, '#022c22');
+    }
+    ctx.fillStyle = core;
+    ctx.beginPath();
+    ctx.arc(x, y, pr, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 3. Crisp rim stroke
+    ctx.lineWidth = 2.0 + pulse * 1.5;
+    ctx.strokeStyle = isNeg ? 'rgba(254, 205, 211, 0.78)' : 'rgba(167, 243, 208, 0.78)';
+    ctx.stroke();
+
+    // 4. Glossy curved specular highlight (top-left)
+    ctx.save();
+    ctx.translate(x - pr * 0.28, y - pr * 0.34);
+    ctx.rotate(-0.55);
+    const spec = ctx.createRadialGradient(0, 0, 1, 0, 0, pr * 0.42);
+    spec.addColorStop(0, 'rgba(255, 255, 255, 0.68)');
+    spec.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = spec;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, pr * 0.42, pr * 0.22, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // 5. Crisp centered text
+    if (pr >= 34 && cnt > 0) {
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const fsLbl = Math.round(clamp(pr * 0.24, 15, 27));
+      const fsCnt = Math.round(clamp(pr * 0.28, 17, 32));
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
+      ctx.shadowBlur = 8;
+      ctx.font = `900 ${fsLbl}px "Microsoft YaHei", sans-serif`;
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(label, x, y - fsCnt * 0.52);
+
+      ctx.font = `900 ${fsCnt}px "Microsoft YaHei", sans-serif`;
+      ctx.fillStyle = isNeg ? '#fef08a' : '#ecfdf5';
+      ctx.fillText(`${cnt}条`, x, y + fsLbl * 0.42);
+
+      if (pr >= 66) {
+        ctx.font = `700 ${Math.round(clamp(pr * 0.14, 12, 16))}px "Microsoft YaHei", sans-serif`;
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.86)';
+        ctx.fillText(`${(cnt / TOTAL * 100).toFixed(1)}%`, x, y + fsCnt * 1.18);
+      }
+      ctx.shadowBlur = 0;
+    }
+  }
+
+  function renderAt(t) {
+    const fi = Math.min(SIM_STEPS, Math.max(0, Math.floor(t * SIM_FPS)));
+    const snap = history[fi];
+    lastSnap = snap;
+
+    ctx.clearRect(0, 0, CW, CH);
+    const midX = CW * 0.5, midY = CH * 0.52;
+
+    // 1. Subtle radar concentric rings & crosshair
+    ctx.save();
+    [110, 210, 315, 420, 520].forEach((rad, i) => {
+      ctx.beginPath();
+      ctx.arc(midX, midY, rad, 0, Math.PI * 2);
+      ctx.strokeStyle = i % 2 === 0 ? 'rgba(129, 140, 248, 0.18)' : 'rgba(56, 189, 248, 0.10)';
+      ctx.lineWidth = i === 1 ? 1.4 : 1;
+      if (i % 2 === 1) ctx.setLineDash([6, 8]); else ctx.setLineDash([]);
+      ctx.stroke();
+    });
+    ctx.setLineDash([]);
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.10)';
+    ctx.beginPath();
+    ctx.moveTo(0, midY); ctx.lineTo(CW, midY);
+    ctx.moveTo(midX, 0); ctx.lineTo(midX, CH);
+    ctx.stroke();
+
+    // 2. Rotating luminous radar sweep wedge
+    const sweepA = t * 1.95;
+    ctx.translate(midX, midY);
+    for (let k = 0; k < 14; k++) {
+      const a0 = sweepA - k * 0.055;
+      const a1 = sweepA - (k + 1) * 0.055;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, 520, a1, a0);
+      ctx.closePath();
+      ctx.fillStyle = `rgba(99, 102, 241, ${(1 - k / 14) * 0.048})`;
+      ctx.fill();
+    }
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(Math.cos(sweepA) * 520, Math.sin(sweepA) * 520);
+    ctx.strokeStyle = 'rgba(165, 180, 252, 0.42)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.restore();
+
+    // 3. Expanding collision shockwave rings
+    for (let i = 0; i < shocks.length; i++) {
+      const sk = shocks[i];
+      const age = t - sk.t0;
+      if (age < 0 || age > 0.48) continue;
+      const u = easeOutCubic(age / 0.48);
+      ctx.beginPath();
+      ctx.arc(sk.x, sk.y, sk.r0 + u * 52, 0, Math.PI * 2);
+      ctx.strokeStyle = sk.isNeg
+        ? `rgba(251, 113, 133, ${(1 - u) * 0.62})`
+        : `rgba(52, 211, 153, ${(1 - u) * 0.62})`;
+      ctx.lineWidth = 2.6 * (1 - u);
+      ctx.stroke();
+    }
+
+    // 4. Flying incoming review particles + occasional floating review text chips
+    for (let i = 0; i < particles.length; i++) {
+      const pt = particles[i];
+      if (t < pt.tStart || t > pt.tHit) continue;
+      const u = (t - pt.tStart) / pt.flyDur;
+      const ndIdx = clusters.findIndex(x => x.id === pt.cid);
+      const tgt = snap[ndIdx];
+      if (!tgt) continue;
+      const eu = u * u * (2.2 - 1.2 * u);
+      const px = pt.sx + (tgt.x - pt.sx) * eu;
+      const py = pt.sy + (tgt.y - pt.sy) * eu + Math.sin(u * Math.PI) * (pt.isNeg ? -28 : 28);
+      const uPrev = Math.max(0, u - 0.14);
+      const eup = uPrev * uPrev * (2.2 - 1.2 * uPrev);
+      const tx0 = pt.sx + (tgt.x - pt.sx) * eup;
+      const ty0 = pt.sy + (tgt.y - pt.sy) * eup + Math.sin(uPrev * Math.PI) * (pt.isNeg ? -28 : 28);
+      ctx.beginPath();
+      ctx.moveTo(tx0, ty0);
+      ctx.lineTo(px, py);
+      ctx.strokeStyle = pt.isNeg ? 'rgba(251, 113, 133, 0.45)' : 'rgba(52, 211, 153, 0.45)';
+      ctx.lineWidth = pt.size * 0.72;
+      ctx.lineCap = 'round';
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(px, py, pt.size, 0, Math.PI * 2);
+      ctx.fillStyle = pt.isNeg ? '#fda4af' : '#6ee7b7';
+      ctx.fill();
+
+      if (pt.showChip && u > 0.15 && u < 0.78) {
+        ctx.save();
+        ctx.globalAlpha = Math.sin(((u - 0.15) / 0.63) * Math.PI) * 0.92;
+        ctx.font = '700 13px "Microsoft YaHei", sans-serif';
+        const tw = ctx.measureText(pt.chipTxt).width + 14;
+        roundRect(px - tw / 2, py - 24, tw, 22, 6);
+        ctx.fillStyle = pt.isNeg ? 'rgba(136, 19, 55, 0.88)' : 'rgba(6, 78, 59, 0.88)';
+        ctx.fill();
+        ctx.strokeStyle = pt.isNeg ? 'rgba(253, 164, 175, 0.55)' : 'rgba(110, 231, 183, 0.55)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.fillStyle = '#fff';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(pt.chipTxt, px, py - 13);
+        ctx.restore();
+      }
+    }
+
+    // 5. Draw 3D glossy collision spheres (smaller first, giants on top!)
+    const order = nodes.map((nd, i) => ({ nd, st: snap[i] })).sort((a, b) => a.st.r - b.st.r);
+    for (const { nd, st } of order) {
+      const floatX = t > 10.6 ? Math.sin(t * 1.4 + nd.c.idx) * 2.5 : 0;
+      const floatY = t > 10.6 ? Math.cos(t * 1.2 + nd.c.idx) * 2.0 : 0;
+      drawGlassSphere(st.x + floatX, st.y + floatY, st.r, nd.isNeg, st.pulse, nd.c.label, st.cnt);
+    }
+
+    // 6. Update DOM counters & TOP 5 live bars
+    let negDone = 0, posDone = 0;
+    nodes.forEach((nd, i) => {
+      if (nd.isNeg) negDone += snap[i].cnt; else posDone += snap[i].cnt;
+    });
+    const done = negDone + posDone;
+    document.getElementById('num-neg').textContent = negDone;
+    document.getElementById('num-pos').textContent = posDone;
+    document.getElementById('prog-cnt').textContent = `${done} / ${TOTAL}`;
+    document.getElementById('prog-fill').style.width = `${(done / TOTAL * 100).toFixed(2)}%`;
+    document.getElementById('prog-label').textContent =
+      done >= TOTAL ? '聚类完成 · 已生成 TOP 5 痛点与卖点改写' : 'AI 语义雷达碰撞聚类中…';
+
+    const maxNeg = Math.max(1, negClusters[0]?.count || 1);
+    top5.forEach((c) => {
+      const i = clusters.findIndex(x => x.id === c.id);
+      const cnt = snap[i]?.cnt || 0;
+      const be = document.getElementById(`bar-${c.id}`);
+      const ce = document.getElementById(`cnt-${c.id}`);
+      if (be) be.style.width = `${(cnt / maxNeg * 100).toFixed(1)}%`;
+      if (ce) ce.innerHTML = `${cnt}<small>${(cnt / TOTAL * 100).toFixed(1)}%</small>`;
+    });
+
+    // 7. Subtle center completion badge top of radar once t >= RUN_END
+    if (done >= TOTAL && t >= RUN_END) {
+      const cu = easeOutCubic(clamp((t - RUN_END) / 0.42, 0, 1));
+      ctx.save();
+      ctx.globalAlpha = cu;
+      const bw = 420, bh = 44;
+      roundRect(midX - bw / 2, 14, bw, bh, 22);
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(253, 224, 71, 0.72)';
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+      ctx.font = '900 18px "Microsoft YaHei", sans-serif';
+      ctx.fillStyle = '#fde047';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`扫描完成 · 锁定 5 大死穴（差评占比 ${(negDone / TOTAL * 100).toFixed(1)}%）`, midX, 36);
+      ctx.restore();
+    }
+  }
+
+  // Deterministic 60FPS video hook
+  const simCur = document.getElementById('sim-cursor');
+  const exportBtn = document.getElementById('btn-export-big');
+  const exportTxt = document.getElementById('export-txt');
+  const topNegId = negClusters[0]?.id;
+
+  window.setVideoTime = (t) => {
+    renderAt(t);
+    if (!VIDEO_MODE) return;
+
+    if (t >= 9.35 && t < 10.15) {
+      // Glide cursor dead-center onto the giant #1 red bubble!
+      const u = easeOutCubic((t - 9.35) / 0.70);
+      const topIdx = clusters.findIndex(x => x.id === topNegId);
+      const st = lastSnap[topIdx] || { x: 310, y: 310 };
+      const rect = canvas.getBoundingClientRect();
+      const tx = rect.left + st.x;
+      const ty = rect.top + st.y;
+      simCur.style.display = 'block';
+      simCur.style.transform = `translate(${760 + (tx - 760) * u}px, ${520 + (ty - 520) * u}px)`;
+      openModal(null);
+      modalEl.style.opacity = '0';
+    } else if (t >= 10.15 && t < 14.50) {
+      simCur.style.display = 'none';
+      openModal(topNegId);
+      const mu = easeOutCubic(clamp((t - 10.15) / 0.24, 0, 1));
+      modalEl.style.opacity = mu.toFixed(3);
+      modalBox.style.transform = `scale(${(0.90 + 0.10 * mu).toFixed(3)})`;
+    } else if (t >= 20.0) {
+      openModal(null);
+      modalEl.style.opacity = '0';
+      modalBox.style.transform = 'scale(1)';
+      const er = exportBtn.getBoundingClientRect();
+      const tx = er.left + er.width * 0.56;
+      const ty = er.top + er.height * 0.50;
+      const u = easeOutCubic(clamp((t - 20.12) / 0.72, 0, 1));
+      simCur.style.display = 'block';
+      simCur.style.transform = `translate(${340 + (tx - 340) * u}px, ${1260 + (ty - 1260) * u}px)`;
+      if (t >= 20.92) {
+        exportBtn.style.background = 'linear-gradient(135deg, #10b981, #34d399)';
+        exportBtn.style.boxShadow = '0 0 0 6px rgba(52, 211, 153, 0.36), 0 12px 28px rgba(16, 185, 129, 0.55)';
+        exportTxt.textContent = '已导出成功！差评复盘与卖点改写.csv';
+      } else {
+        exportBtn.style.background = 'linear-gradient(135deg, #059669, #10b981)';
+        exportBtn.style.boxShadow = '0 8px 22px rgba(16, 185, 129, 0.34)';
+        exportTxt.textContent = '一键导出 Excel 复盘与卖点改写表';
+      }
+    } else {
+      simCur.style.display = 'none';
+      openModal(null);
+      modalEl.style.opacity = '0';
+    }
+  };
+
+  if (VIDEO_MODE) {
+    window.setVideoTime(0);
+  } else {
+    let t0 = performance.now();
+    canvas.addEventListener('click', (e) => {
+      const r = canvas.getBoundingClientRect();
+      const mx = (e.clientX - r.left) * (CW / r.width);
+      const my = (e.clientY - r.top) * (CH / r.height);
+      for (let i = nodes.length - 1; i >= 0; i--) {
+        const st = lastSnap[i];
+        if (Math.hypot(mx - st.x, my - st.y) <= st.r) {
+          openModal(nodes[i].c.id);
+          return;
+        }
+      }
+    });
+    rankListEl.addEventListener('click', (e) => {
+      const row = e.target.closest('.rank-row');
+      if (row) openModal(row.dataset.cid);
+    });
+    modalEl.addEventListener('click', (e) => {
+      if (e.target === modalEl) openModal(null);
+    });
+    const br = document.getElementById('btn-replay');
+    if (br) br.onclick = () => { t0 = performance.now(); };
+    const be = document.getElementById('btn-export');
+    if (be) be.onclick = exportCsvNow;
+    exportBtn.onclick = exportCsvNow;
+    function loop(now) {
+      renderAt((now - t0) / 1000);
+      requestAnimationFrame(loop);
+    }
+    requestAnimationFrame(loop);
+  }
+})();
+</script>
+</body>
+</html>
